@@ -7,22 +7,28 @@ import { FileCourseRepository } from "../infrastructure/fileCourseRepository";
 import { createSilentLogger } from "../infrastructure/logger";
 
 /**
- * `npm run validate:data` — validate every course directory and report the
- * offending file paths / question ids. Intended for the content-authoring agent:
+ * `npm run validate:data` — validate every course directory / chapter file and
+ * report the offending chapter file, chapter id, question index and question id.
+ * Intended for the content-authoring agent:
  * exit code 0 = all good (or no data yet), 1 = invalid data, 2 = bad CLI config.
  */
 
-const CLI_HELP = `题库数据校验
+const CLI_HELP = `题库数据校验（课程逐章题库）
 
 用法：
   npm run validate:data
   npm run validate:data -- --data-dir <目录>
   npx tsx src/server/cli/validateData.ts [--data-dir <目录>]
 
+数据格式：
+  <data-dir>/courses/<course-id>/course.json          课程元数据
+  <data-dir>/courses/<course-id>/chapters/<章节>.json 每章一个文件（章节 id 必须等于文件名）
+
 行为：
-  - 逐个检查 <data-dir>/courses/<course-id>/ 下的 course.json 与题目文件；
-  - 输出每门课程的状态、文件路径与题目 id；
-  - 存在无效课程时以退出码 1 结束，全部有效（或还没有任何课程）时为 0。`;
+  - 逐课程输出章节数与题量，逐章打印 ✓/✗；
+  - 错误精确定位到章节文件、章节 id、题号与题目 id；
+  - 旧版 questions.json / questions/ 会提示迁移到 chapters/；
+  - 存在数据问题时退出码 1，全部有效（或还没有任何课程）时为 0，配置错误为 2。`;
 
 export interface ValidateDataOptions {
   /** CLI arguments without the node/script prefix. */
@@ -60,38 +66,95 @@ export async function runValidateData(options: ValidateDataOptions = {}): Promis
 
   if (!existsSync(coursesDir)) {
     write("题库目录不存在，当前没有课程数据。");
-    write("可以创建 data/courses/<course-id>/course.json 与题目文件后再运行校验。");
+    write("可以创建 data/courses/<course-id>/course.json 与 chapters/<chapter-id>.json 后再运行校验。");
     return 0;
   }
 
   const repository = new FileCourseRepository({ coursesDir, logger: createSilentLogger() });
   const scan = await repository.scan();
 
-  if (scan.courses.length === 0 && scan.failures.length === 0) {
+  if (scan.courseScans.length === 0) {
     write("题库为空：没有找到任何课程目录（已忽略以 . 或 _ 开头的目录）。");
     return 0;
   }
 
-  for (const course of scan.courses) {
-    write(`✓ ${course.meta.id} — ${course.meta.title}（${course.questions.length} 道题）`);
-  }
-  for (const failure of scan.failures) {
-    writeError(`✗ 课程「${failure.courseId}」数据无效：`);
-    for (const issue of failure.issues) {
-      writeError(`    - ${formatDataIssue(issue)}`);
+  let validCourses = 0;
+  let validChapters = 0;
+  let questionCount = 0;
+  let problemCount = 0;
+
+  for (const courseScan of scan.courseScans) {
+    const courseId = courseScan.courseId;
+    if (courseScan.meta === undefined) {
+      problemCount += 1;
+      writeError(`✗ 课程「${courseId}」元数据无效：`);
+      for (const issue of courseScan.issues) {
+        writeError(`    - ${formatDataIssue(issue)}`);
+      }
+      continue;
+    }
+
+    const courseChapters = courseScan.chapters.filter(
+      (chapterScan) => chapterScan.chapter !== undefined,
+    );
+    const courseQuestionCount = courseChapters.reduce(
+      (total, chapterScan) => total + (chapterScan.chapter?.questions.length ?? 0),
+      0,
+    );
+    write(
+      `课程：${courseId} — ${courseScan.meta.title}（${courseChapters.length} 个章节、${courseQuestionCount} 道题目）`,
+    );
+
+    if (courseScan.legacyDetected) {
+      problemCount += 1;
+      writeError(
+        `  ✗ 检测到旧版题目格式（questions.json / questions/），已不再支持；请迁移到 chapters/<chapter-id>.json（npm run new:chapter -- ${courseId} "<章节名>"）`,
+      );
+    }
+
+    for (const chapterScan of courseScan.chapters) {
+      if (chapterScan.chapter !== undefined) {
+        validChapters += 1;
+        questionCount += chapterScan.chapter.questions.length;
+        write(
+          `  ✓ ${chapterScan.fileLabel}（id: ${chapterScan.chapterId}）— ${chapterScan.chapter.meta.title}（${chapterScan.chapter.questions.length} 题）`,
+        );
+        continue;
+      }
+      problemCount += 1;
+      writeError(`  ✗ ${chapterScan.fileLabel}（章节 id: ${chapterScan.chapterId}）数据无效：`);
+      for (const issue of chapterScan.issues) {
+        writeError(`      - ${formatDataIssue(issue)}`);
+      }
+    }
+
+    if (courseScan.valid) {
+      validCourses += 1;
+    } else if (courseScan.chapters.length === 0) {
+      problemCount += 1;
+      for (const issue of courseScan.issues) {
+        writeError(
+          `  ✗ 没有有效章节：${issue.message}（可用 npm run new:chapter -- ${courseId} "<章节名>" 新增章节）`,
+        );
+      }
+    } else {
+      writeError(
+        `  ✗ 课程没有有效章节（${courseScan.chapters.length} 个章节文件均校验失败）`,
+      );
     }
   }
 
-  const questionCount = scan.courses.reduce((total, course) => total + course.questions.length, 0);
-  if (scan.failures.length === 0) {
-    write(`汇总：${scan.courses.length} 门课程、${questionCount} 道题目全部有效。`);
+  if (problemCount === 0) {
+    write(
+      `汇总：${validCourses} 门课程、${validChapters} 个章节、${questionCount} 道题目全部有效。`,
+    );
     return 0;
   }
 
   write(
-    `汇总：${scan.courses.length} 门课程有效（${questionCount} 道题目），${scan.failures.length} 门课程数据无效。`,
+    `汇总：${validCourses} 门课程有效（${validChapters} 个章节、${questionCount} 道题目），${problemCount} 个数据问题。`,
   );
-  writeError(`发现 ${scan.failures.length} 门课程的数据问题，请按文件路径与题目 id 修复后重试。`);
+  writeError(`发现 ${problemCount} 个数据问题，请按章节文件、章节 id、题号与题目 id 修复后重试。`);
   return 1;
 }
 

@@ -6,24 +6,25 @@
 
 ```text
 exam-flashcards/
-├─ data/courses/<course-id>/     # 题库：每门课一个子目录（运行时读取，不是代码）
-├─ docs/                          # 写题规范、内容来源、本文件
-├─ scripts/new-course.mjs         # 新课目录脚手架（纯 Node，无依赖）
+├─ data/courses/<course-id>/     # 题库：一门课一个子目录，其下 chapters/ 一章一个 JSON
+├─ docs/                          # 写题规范、架构文档、截图
+├─ scripts/                       # new-course / new-chapter 数据脚手架（纯 Node）
 ├─ src/
 │  ├─ shared/contract.ts          # 前后端共享类型/常量（唯一契约）
 │  ├─ server/
 │  │  ├─ index.ts                 # 组合根：config → repository → service → app → listen → window
 │  │  ├─ config.ts                # CLI/env/默认值解析；src 与 dist 下都能定位项目根
 │  │  ├─ domain/                  # 纯领域层（无 fs / Express）
-│  │  │  ├─ validation.ts         # Zod schema + 题型规则 + 多文件合并 + 重复 id
-│  │  │  ├─ course.ts             # Course 领域模型、course id 规则
-│  │  │  ├─ dataIssue.ts          # 可定位的错误/警告结构（文件、题号、题目 id）
-│  │  │  └─ errors.ts             # AppError / CourseNotFoundError
+│  │  │  ├─ validation.ts         # Zod 校验：课程元数据 / 章节 / 题目规则 / 章内 id 唯一
+│  │  │  ├─ chapter.ts            # Chapter 领域模型、chapter id 与文件名规则
+│  │  │  ├─ course.ts             # Course 领域模型（meta + 有效章节）、course id 规则
+│  │  │  ├─ dataIssue.ts          # 可定位的错误/警告结构（文件、章、题号、题目 id）
+│  │  │  └─ errors.ts             # AppError / CourseNotFoundError / ChapterNotFoundError
 │  │  ├─ application/             # 用例层
-│  │  │  ├─ courseRepository.ts   # 仓储端口（接口）
-│  │  │  └─ courseService.ts      # listCourses / getCourseQuestions、DTO 映射、排序
+│  │  │  ├─ courseRepository.ts   # 仓储端口（listCourses / getCourse / getChapter）
+│  │  │  └─ courseService.ts      # 列表摘要、章节排序、单章/聚合题目 DTO
 │  │  ├─ infrastructure/          # 适配器层
-│  │  │  ├─ fileCourseRepository.ts  # JSON 文件仓储：每次重扫、坏课隔离、防穿越
+│  │  │  ├─ fileCourseRepository.ts  # JSON 文件仓储：每次重扫、坏章隔离、旧格式提示、防穿越
 │  │  │  ├─ appWindow.ts             # Edge/Chrome --app 启动器（可注入测试）
 │  │  │  └─ logger.ts
 │  │  ├─ http/                    # 交付层
@@ -34,7 +35,7 @@ exam-flashcards/
 │  └─ web/
 │     ├─ api/client.ts            # typed fetch、错误归一化、响应守卫
 │     ├─ model/                   # 纯函数：选择语义、判分、显示格式、键盘、storage
-│     ├─ hooks/                   # useCourses / useCourseQuestions（AbortController）/ 快捷键
+│     ├─ hooks/                   # useCourses / useQuestionBank（单章或聚合）/ 快捷键
 │     ├─ components/              # 侧栏、闪卡、选项、解答面板、导航、状态页
 │     └─ styles/global.css        # 设计变量 + 分层样式
 ├─ tests/server/                  # 后端 Vitest（临时目录夹具，不依赖真实 data/）
@@ -48,26 +49,29 @@ exam-flashcards/
 ```text
 浏览器
   useCourses()  ──fetch──►  GET /api/courses
+  useQuestionBank(选择) ──►  GET /api/courses/:id/questions         (全部章节)
+                         或  GET /api/courses/:id/chapters/:cid/questions (单章)
                                 │
                                 ▼
                           http/app.ts  (Express Router)
                                 │ CourseService.listCourses()
+                                │ CourseService.getCourseQuestions / getChapterQuestions
                                 ▼
-                     FileCourseRepository.scan()
+                     FileCourseRepository
                                 │ readdir(data/courses)
-                                │ 每门课：course.json + questions.json|questions/*.json
+                                │ 每门课：course.json + chapters/*.json（一章一文件）
                                 ▼
-                     validateCourseData()  (纯函数，Zod + 题型规则)
+                     validateChapterData() × N  (纯函数，Zod + 题型规则)
                                 │
-                     ┌──────────┴──────────┐
-                     ▼                     ▼
-              有效课程 → DTO          DataIssue → warnings
-                     └──────────┬──────────┘
-                                ▼
-                 { courses: CourseSummary[], warnings: DataWarning[] }
+                     ┌──────────┴─────────────┐
+                     ▼                        ▼
+              有效章节 → Course         DataIssue → DataWarning
+                     │                  （带 chapterId，跳过该章）
+                     ▼
+            { courses: CourseSummary[] (含 chapters), warnings }
 ```
 
-单门课程详情同理：`CourseService.getCourseQuestions(courseId)` 每次重新读取该目录，课程 id 先过正则与目录路径约束，再交给校验器。
+单章详情：`getChapter(courseId, chapterId)` 每次重新读取课程目录，课程/章节 id 先过正则与路径约束，再交给校验器；坏章不会连累同课程其它章。
 
 ## 3. 关键设计决策
 
@@ -83,16 +87,17 @@ exam-flashcards/
 
 ### 3.2 domain 不碰 fs，infrastructure 不碰业务规则
 
-- `domain/validation.ts` 只接受 `unknown` JSON，返回 `Course` 或 `DataIssue[]`，可在无文件系统环境下单测；
-- `FileCourseRepository` 只负责读目录/JSON、隔离错误、拼装 `QuestionSource`，不判断“多选题几个答案算合法”；
+- `domain/validation.ts` 只接受 `unknown` JSON，分别校验 `course.json` 与 `chapters/*.json`，返回领域模型或 `DataIssue[]`，可在无文件系统环境下单测；
+- `FileCourseRepository` 只负责读目录/JSON、按章节隔离错误、拼装章节输入，不判断“多选题几个答案算合法”；
 - 想换存储（SQLite、Git 仓库、远端 API）时实现 `CourseRepository` 端口即可，domain 与 service 无需改动。
 
 ### 3.3 容错与可定位错误
 
 读取阶段把问题收集为 `DataIssue { file?, questionIndex?, questionId?, message }`：
 
-- `listCourses()` 把坏课程转成 `DataWarning`（前端警示条），**不影响其他课程**；
-- `validate:data` CLI 逐条打印文件、题号、题目 id，退出码 0/1 便于 agent 自动化；
+- **章节级隔离**：坏章节转为带 `chapterId` 的 `DataWarning` 并跳过，同课程其他章照常可用；
+- 课程元数据无效或一门课没有任何有效章节时，整门课不展示（仍产生警告，便于定位）；
+- `validate:data` CLI 逐条打印章节文件、章节 id、题号、题目 id，退出码 0/1 便于 agent 自动化；
 - 只有“整个题库目录读不了”这类基础设施故障才会影响全局。
 
 ### 3.4 热更新而非缓存
@@ -105,22 +110,23 @@ exam-flashcards/
 
 ### 3.6 前端状态划分
 
-- **服务端状态**：`useCourses`、`useCourseQuestions` 管 loading/error/data，AbortController 防止切课竞态；
-- **纯逻辑**：`model/quiz.ts` 中选项选择语义（单选替换、多选 toggle）、判分、答案格式化、进度夹取全部是纯函数并有单测；
-- **UI 状态**：`App.tsx` 持有当前课程、题号、已选 key、是否揭晓；切课/切题时统一重置；
-- **持久化**：只有“上次课程 id”写 localStorage，读写均有容错（隐私模式/损坏值不会崩）。
+- **服务端状态**：`useCourses` 拉课程树，`useQuestionBank(selection)` 根据 `{courseId, chapterId}` 请求单章或全部章节聚合接口，AbortController 防止切换竞态；
+- **纯逻辑**：`model/quiz.ts`（选项语义/判分/格式化）、`model/selection.ts`（选择回退与有效化）、`model/keyboard.ts` 全部纯函数并有单测；
+- **UI 状态**：`App.tsx` 持有当前选择、展开的课程集合、题号、已选 key、是否揭晓；切课/切章/切题时统一重置；
+- **持久化**：最后选择 `{courseId, chapterId}`（null=全部章节）写 localStorage，兼容旧版纯 courseId 值，读写均有容错。
 
 ## 4. 扩展怎么做
 
-### 4.1 新增一门课程 / 题目（无需改代码）
+### 4.1 新增课程 / 章节 / 题目（无需改代码）
 
 ```bash
-npm run new:course -- <slug> "<title>"
-# 编辑 data/courses/<slug>/course.json 与 questions.json
+npm run new:course -- <slug> "<title>"                    # 课程目录 + 空 chapters/
+npm run new:chapter -- <slug> 01-overview "第 1 章 概述"   # 一个章节文件
+# 编辑 data/courses/<slug>/chapters/01-overview.json
 npm run validate:data
 ```
 
-一个课程一个子目录，课程目录名必须等于 `course.json.id`。题目可单文件，也可拆成 `questions/*.json`。详细字段与示例见 [`question-format.md`](question-format.md)。
+一门课一个子目录，课程目录名必须等于 `course.json.id`；`chapters/<chapter-id>.json` 内 `id` 必须等于文件名。章节可随材料到手随时追加，坏章只会被跳过并产生 warning。详细字段与示例见 [`question-format.md`](question-format.md)。
 
 ### 4.2 新增题型（需要改三处）
 
@@ -141,6 +147,7 @@ npm run validate:data
 interface CourseRepository {
   listCourses(): Promise<{ courses: Course[]; warnings: DataWarning[] }>;
   getCourse(courseId: string): Promise<Course>;
+  getChapter(courseId: string, chapterId: string): Promise<ChapterResult>;
 }
 ```
 
@@ -164,7 +171,7 @@ interface CourseRepository {
 | 命令 | 作用 |
 | --- | --- |
 | `npm run typecheck` | 全项目 strict TS 检查（前后端 + 测试） |
-| `npm test` | 后端 103 + 前端 30 个纯逻辑/HTTP/仓储测试 |
+| `npm test` | 后端 126 + 前端 49 个纯逻辑/HTTP/仓储测试 |
 | `npm run validate:data` | 对真实题库做领域规则校验 |
 | `npm run build` | 前端产物与后端单文件 bundle（esbuild，deps external） |
 
@@ -176,4 +183,6 @@ interface CourseRepository {
 - 前端为 CSR 单页，题库小，未做分页/虚拟列表；
 - 纯文本题目，未接 Markdown/LaTeX/图片渲染（后续可作为独立 renderer 注入，不影响数据契约）；
 - 答案随题目一起下发到浏览器（本地应用无防作弊需求），前端仅在“查看解答”后展示；
-- 题库加载为全量重扫，未做缓存与索引。
+- 题库加载为全量重扫，未做缓存与索引；
+- 旧版单文件 `questions.json` / `questions/` 已废弃，不做向后兼容加载（仅给迁移 warning）；
+- 章节文件粒度为「一章一个 JSON」：超长章节可自行再拆文件或引入分页，但当前模型未支持章内分页。

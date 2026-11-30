@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler, NextFunction, Request, RequestHandler, Response } from "express";
 import type { ApiErrorBody } from "@shared/contract";
-import { CourseNotFoundError } from "../domain/errors";
+import { ChapterNotFoundError, CourseNotFoundError } from "../domain/errors";
 import type { Logger } from "../infrastructure/logger";
 
 /** Build the contract-shaped error body used by every API error response. */
@@ -27,7 +27,7 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
       next(error);
       return;
     }
-    if (error instanceof CourseNotFoundError) {
+    if (error instanceof CourseNotFoundError || error instanceof ChapterNotFoundError) {
       response.status(404).json(apiErrorBody(error.code, error.message));
       return;
     }

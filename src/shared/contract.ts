@@ -29,7 +29,7 @@ export interface QuestionOption {
 }
 
 export interface Question {
-  /** Unique within its course. Kebab-case is recommended. */
+  /** Unique within its chapter. Kebab-case is recommended. */
   id: string;
   type: QuestionType;
   /** Question stem / 题干. Newlines are preserved by the UI. */
@@ -58,14 +58,35 @@ export interface CourseMeta {
   accentColor?: string;
 }
 
-/** One course as returned by `GET /api/courses`. */
-export interface CourseSummary extends CourseMeta {
+/** Contents of `data/courses/<course-id>/chapters/<chapter-id>.json`. */
+export interface ChapterMeta {
+  /** Must match the chapter file name (without `.json`) and match /^[a-z0-9][a-z0-9-]*$/. */
+  id: string;
+  title: string;
+  description?: string;
+  /** Manual ordering inside the course, ascending. Falls back to id order. */
+  order?: number;
+}
+
+/** One chapter as returned by `GET /api/courses` (questions excluded). */
+export interface ChapterSummary extends ChapterMeta {
   questionCount: number;
 }
 
-/** A non-fatal problem found while loading a course directory. */
+/** One course as returned by `GET /api/courses`. */
+export interface CourseSummary extends CourseMeta {
+  /** Total questions across all valid chapters. */
+  questionCount: number;
+  chapterCount: number;
+  /** Valid chapters, already sorted for display. Add a chapter file to extend a course. */
+  chapters: ChapterSummary[];
+}
+
+/** A non-fatal problem found while loading a course directory or chapter file. */
 export interface DataWarning {
   courseId: string;
+  /** Present when the warning belongs to one chapter file. */
+  chapterId?: string;
   message: string;
 }
 
@@ -74,8 +95,16 @@ export interface CoursesResponse {
   warnings: DataWarning[];
 }
 
+/** All questions of a course across its valid chapters (`chapterId: null` view). */
 export interface CourseQuestionsResponse {
   course: CourseMeta;
+  questions: Question[];
+}
+
+/** Questions of one chapter. */
+export interface ChapterQuestionsResponse {
+  course: CourseMeta;
+  chapter: ChapterSummary;
   questions: Question[];
 }
 

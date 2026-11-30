@@ -5,7 +5,8 @@
  * 用法：
  *   npm run new:course -- <slug> "<课程名>" [--order <数字>]
  *
- * 只创建 course.json 与 questions.json，不触碰任何代码。
+ * 只创建 course.json 与 chapters/ 目录，不触碰任何代码。
+ * 章节题目文件用 `npm run new:chapter` 创建。
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -84,21 +85,21 @@ mkdirSync(courseDir, { recursive: true });
 const course = {
   id: slug,
   title: title.trim(),
-  description: "期末考试复习题库（持续补充中）",
+  description: "期末考试复习题库（按章节持续补充中）",
   order,
 };
-const questions = [];
 
 writeFileSync(join(courseDir, "course.json"), `${JSON.stringify(course, null, 2)}\n`, "utf8");
-writeFileSync(join(courseDir, "questions.json"), `${JSON.stringify(questions, null, 2)}\n`, "utf8");
+mkdirSync(join(courseDir, "chapters"), { recursive: true });
 
 console.log(`
 已创建课程：${dataLabel}/${slug}/
   ├─ course.json    课程元数据
-  └─ questions.json 题目数组（当前为空）
+  └─ chapters/      章节目录（当前为空，课程在至少有一个有效章节后才会显示）
 
 下一步：
-  1. 按 docs/question-format.md 的格式写入题目
-  2. 运行 npm run validate:data 校验
-  3. 刷新闪卡页面即可看到新课程
+  1. 创建章节：npm run new:chapter -- ${slug} 01-first "第 1 章 章节名"
+  2. 按 docs/question-format.md 的格式往章节文件里写题
+  3. 运行 npm run validate:data 校验
+  4. 刷新闪卡页面即可看到课程与章节
 `);

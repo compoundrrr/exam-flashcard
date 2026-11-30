@@ -1,7 +1,7 @@
 import express from "express";
 import type { Express, Request, Response, Router } from "express";
 import type { CourseServicePort } from "../application/courseService";
-import { CourseNotFoundError } from "../domain/errors";
+import { ChapterNotFoundError, CourseNotFoundError } from "../domain/errors";
 import type { Logger } from "../infrastructure/logger";
 import { apiErrorBody, asyncHandler, createErrorHandler } from "./middleware";
 import { createNotFoundHandler, mountStaticAssets } from "./staticAssets";
@@ -23,7 +23,7 @@ export interface AppOptions {
 /**
  * Build the Express application (HTTP layer only; no listening side effects).
  * Every request re-reads the data directory through the repository, so adding
- * or fixing courses is visible on the next refresh.
+ * or fixing courses/chapters is visible on the next refresh.
  */
 export function createApp(options: AppOptions): Express {
   const app = express();
@@ -66,10 +66,24 @@ function createApiRouter(options: AppOptions): Router {
   );
 
   router.get(
+    "/courses/:courseId/chapters/:chapterId/questions",
+    asyncHandler(async (request, response) => {
+      const courseId = readRouteParam(request, "courseId");
+      const chapterId = readRouteParam(request, "chapterId");
+      if (courseId.length === 0) {
+        throw new CourseNotFoundError("", "缺少课程 id");
+      }
+      if (chapterId.length === 0) {
+        throw new ChapterNotFoundError(courseId, "", "缺少章节 id");
+      }
+      response.json(await options.courseService.getChapterQuestions(courseId, chapterId));
+    }),
+  );
+
+  router.get(
     "/courses/:courseId/questions",
     asyncHandler(async (request, response) => {
-      const rawCourseId: unknown = request.params["courseId"];
-      const courseId = typeof rawCourseId === "string" ? rawCourseId : "";
+      const courseId = readRouteParam(request, "courseId");
       if (courseId.length === 0) {
         throw new CourseNotFoundError("", "缺少课程 id");
       }
@@ -85,4 +99,10 @@ function createApiRouter(options: AppOptions): Router {
   });
 
   return router;
+}
+
+/** Express 5 route params can be `string | string[]`; normalize to a string. */
+function readRouteParam(request: Request, name: string): string {
+  const raw: unknown = request.params[name];
+  return typeof raw === "string" ? raw : "";
 }

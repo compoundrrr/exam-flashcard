@@ -50,7 +50,7 @@ export const HELP_TEXT = `exam-flashcards 服务端
   --no-open              启动后不自动打开应用窗口（环境变量 NO_OPEN=true）
   --help, -h             显示本帮助
 
-题库结构：<data-dir>/courses/<course-id>/course.json + questions.json（或 questions/*.json）`;
+题库结构：<data-dir>/courses/<course-id>/course.json + chapters/<chapter-id>.json（每章一个文件）`;
 
 const TRUTHY = /^(1|true|yes|on)$/i;
 const FALSY = /^(0|false|no|off)$/i;

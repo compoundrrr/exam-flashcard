@@ -6,6 +6,8 @@
  */
 import type {
   ApiErrorBody,
+  ChapterQuestionsResponse,
+  ChapterSummary,
   CourseQuestionsResponse,
   CoursesResponse,
 } from "@shared/contract";
@@ -45,8 +47,34 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
   return typeof value.error.code === "string" && typeof value.error.message === "string";
 }
 
+function isChapterSummary(value: unknown): value is ChapterSummary {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.title === "string" &&
+    typeof value.questionCount === "number"
+  );
+}
+
+function isCourseSummary(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.title === "string" &&
+    typeof value.questionCount === "number" &&
+    typeof value.chapterCount === "number" &&
+    Array.isArray(value.chapters) &&
+    value.chapters.every(isChapterSummary)
+  );
+}
+
 function isCoursesResponse(value: unknown): value is CoursesResponse {
-  return isRecord(value) && Array.isArray(value.courses) && Array.isArray(value.warnings);
+  return (
+    isRecord(value) &&
+    Array.isArray(value.courses) &&
+    value.courses.every(isCourseSummary) &&
+    Array.isArray(value.warnings)
+  );
 }
 
 function isCourseQuestionsResponse(value: unknown): value is CourseQuestionsResponse {
@@ -55,6 +83,16 @@ function isCourseQuestionsResponse(value: unknown): value is CourseQuestionsResp
     isRecord(value.course) &&
     typeof value.course.id === "string" &&
     typeof value.course.title === "string" &&
+    Array.isArray(value.questions)
+  );
+}
+
+function isChapterQuestionsResponse(value: unknown): value is ChapterQuestionsResponse {
+  return (
+    isRecord(value) &&
+    isRecord(value.course) &&
+    typeof value.course.id === "string" &&
+    isChapterSummary(value.chapter) &&
     Array.isArray(value.questions)
   );
 }
@@ -133,6 +171,24 @@ export async function fetchCourseQuestions(
   );
   if (!isCourseQuestionsResponse(payload)) {
     throw new ApiError("题目数据返回了无法识别的数据格式。", {
+      code: "INVALID_RESPONSE",
+      status: 0,
+    });
+  }
+  return payload;
+}
+
+export async function fetchChapterQuestions(
+  courseId: string,
+  chapterId: string,
+  signal?: AbortSignal,
+): Promise<ChapterQuestionsResponse> {
+  const payload = await requestJson(
+    `/api/courses/${encodeURIComponent(courseId)}/chapters/${encodeURIComponent(chapterId)}/questions`,
+    signal,
+  );
+  if (!isChapterQuestionsResponse(payload)) {
+    throw new ApiError("章节题目数据返回了无法识别的数据格式。", {
       code: "INVALID_RESPONSE",
       status: 0,
     });

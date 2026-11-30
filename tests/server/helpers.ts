@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Express } from "express";
-import type { CourseMeta, Question, QuestionOption } from "@shared/contract";
+import type { ChapterMeta, CourseMeta, Question, QuestionOption } from "@shared/contract";
 import { createLogger, type Logger } from "../../src/server/infrastructure/logger";
 
 /** Throw-away directory under the OS temp dir; never touches the real `data/`. */
@@ -38,6 +38,19 @@ export async function writeTextFile(filePath: string, text: string): Promise<voi
 
 export function courseMeta(id: string, overrides: Partial<CourseMeta> = {}): CourseMeta {
   return { id, title: `课程 ${id}`, ...overrides };
+}
+
+export function chapterMeta(id: string, overrides: Partial<ChapterMeta> = {}): ChapterMeta {
+  return { id, title: `章节 ${id}`, ...overrides };
+}
+
+/** Chapter file content as written to `chapters/<id>.json`. */
+export function chapterFile(
+  id: string,
+  questions: readonly unknown[],
+  overrides: Partial<ChapterMeta> = {},
+): Record<string, unknown> {
+  return { ...chapterMeta(id, overrides), questions };
 }
 
 const CHOICE_OPTIONS: readonly QuestionOption[] = [

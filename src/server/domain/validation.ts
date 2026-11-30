@@ -3,18 +3,21 @@ import {
   CHOICE_OPTION_KEYS,
   JUDGE_OPTION_KEYS,
   QUESTION_TYPES,
+  type ChapterMeta,
   type CourseMeta,
   type Question,
 } from "@shared/contract";
-import type { Course } from "./course";
+import type { Chapter } from "./chapter";
+import { CHAPTER_ID_PATTERN, isValidChapterId } from "./chapter";
 import type { DataIssue } from "./dataIssue";
 
 /**
- * Pure (fs-free) validation of course data.
+ * Pure (fs-free) validation of course metadata, chapters and questions.
  *
  * The file repository reads JSON and hands the parsed values to
- * {@link validateCourseData}; problems are returned as {@link DataIssue}s instead
- * of being thrown, so one broken course never takes the whole API down.
+ * {@link parseCourseMeta} / {@link validateChapterData}; problems are returned as
+ * {@link DataIssue}s instead of being thrown, so a broken chapter never takes
+ * the whole course or API down.
  */
 
 export const COURSE_META_FILE = "course.json";
@@ -59,37 +62,39 @@ const courseMetaSchema = z
   })
   .strict();
 
-/** Parsed contents of one question file (`questions.json` or `questions/<name>.json`). */
-export interface QuestionSource {
-  /** Path relative to the course directory, e.g. `questions/02-bones.json`. */
-  file: string;
+/** Contents of `data/courses/<course-id>/chapters/<chapter-id>.json`. */
+const chapterSchema = z
+  .object({
+    id: requiredText("章节 id").regex(CHAPTER_ID_PATTERN, {
+      message: "章节 id 只能由小写字母、数字和连字符组成（如「01-basics」）",
+    }),
+    title: requiredText("章节标题 title"),
+    description: z.string().trim().optional(),
+    order: z.number().finite().optional(),
+    questions: z
+      .array(z.unknown(), { message: "题目数组 questions 必须是数组" })
+      .min(1, { message: "章节至少需要 1 道题目（questions 不能为空数组）" }),
+  })
+  .strict();
+
+/** Parsed contents of one chapter file, plus the context needed for diagnostics. */
+export interface ChapterDataInput {
+  /** Chapter id derived from the file name (without `.json`). */
+  chapterId: string;
+  /** Path of the chapter file relative to the course directory, e.g. `chapters/01-basics.json`. */
+  fileLabel: string;
+  /** Parsed JSON of the chapter file (undefined when unreadable). */
   data: unknown;
 }
 
-export interface CourseDataInput {
-  /** Name of the course directory; the metadata id must match it. */
-  directoryName: string;
-  /** Parsed JSON of `course.json` (undefined when unreadable). */
-  meta: unknown;
-  questionSources: readonly QuestionSource[];
-}
-
-export type CourseValidationResult =
-  | { ok: true; course: Course }
+export type ChapterValidationResult =
+  | { ok: true; chapter: Chapter }
   | { ok: false; issues: DataIssue[] };
 
-/** Validate metadata + questions together, collecting every issue found. */
-export function validateCourseData(input: CourseDataInput): CourseValidationResult {
-  const metaResult = parseCourseMeta(input.meta, input.directoryName);
-  const questionsResult = validateQuestionSources(input.questionSources);
-  const issues = [...metaResult.issues, ...questionsResult.issues];
-  if (issues.length > 0 || metaResult.meta === undefined) {
-    return { ok: false, issues };
-  }
-  return { ok: true, course: { meta: metaResult.meta, questions: questionsResult.questions } };
-}
-
-/** Validate `course.json`; additionally require its id to equal the directory name. */
+/**
+ * Validate `course.json`; additionally require its id to equal the directory name.
+ * Problems are returned, never thrown.
+ */
 export function parseCourseMeta(
   raw: unknown,
   directoryName: string,
@@ -114,56 +119,97 @@ export function parseCourseMeta(
 }
 
 /**
- * Validate and merge question files in the given order.
- * Handles the type-specific rules (counts, option keys, answers) and duplicate ids.
+ * Validate one chapter file: metadata (id must equal the file name), at least
+ * one question and the question rules. Returns every issue found instead of
+ * throwing so the caller can keep the other chapters of the course.
  */
-export function validateQuestionSources(sources: readonly QuestionSource[]): {
-  questions: Question[];
-  issues: DataIssue[];
-} {
+export function validateChapterData(input: ChapterDataInput): ChapterValidationResult {
+  if (!isValidChapterId(input.chapterId)) {
+    return {
+      ok: false,
+      issues: [
+        {
+          file: input.fileLabel,
+          message: `章节文件名不合法：文件名（不含 .json）必须匹配 ${CHAPTER_ID_PATTERN.source}（小写字母、数字、连字符，且不以连字符开头）`,
+        },
+      ],
+    };
+  }
+
+  const parsed = chapterSchema.safeParse(input.data);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      issues: parsed.error.issues.map((issue) => ({
+        file: input.fileLabel,
+        message: `${formatFieldPath(issue.path)}${issue.message}`,
+      })),
+    };
+  }
+
+  const issues: DataIssue[] = [];
+  if (parsed.data.id !== input.chapterId) {
+    issues.push({
+      file: input.fileLabel,
+      message: `章节 id「${parsed.data.id}」必须与文件名「${input.chapterId}.json」一致`,
+    });
+  }
+  const questionsResult = validateQuestionList(parsed.data.questions, input.fileLabel);
+  issues.push(...questionsResult.issues);
+  if (issues.length > 0) {
+    return { ok: false, issues };
+  }
+
+  const meta: ChapterMeta = {
+    id: parsed.data.id,
+    title: parsed.data.title,
+    ...(parsed.data.description === undefined ? {} : { description: parsed.data.description }),
+    ...(parsed.data.order === undefined ? {} : { order: parsed.data.order }),
+  };
+  return { ok: true, chapter: { meta, questions: questionsResult.questions } };
+}
+
+/**
+ * Validate a chapter's question array. Question ids must be unique within the
+ * chapter; a question whose id is readable still participates in duplicate-id
+ * diagnostics even when its own schema validation fails.
+ */
+export function validateQuestionList(
+  rawQuestions: readonly unknown[],
+  fileLabel: string,
+): { questions: Question[]; issues: DataIssue[] } {
   const questions: Question[] = [];
   const issues: DataIssue[] = [];
   const firstSeenIds = new Map<string, { file: string; questionIndex: number }>();
 
-  for (const source of sources) {
-    if (!Array.isArray(source.data)) {
-      issues.push({ file: source.file, message: "题目文件内容必须是 JSON 数组" });
-      continue;
+  rawQuestions.forEach((rawQuestion, zeroBasedIndex) => {
+    const questionIndex = zeroBasedIndex + 1;
+    const parsed = questionSchema.safeParse(rawQuestion);
+    const extractedId = extractRawQuestionId(rawQuestion);
+
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        issues.push({
+          file: fileLabel,
+          questionIndex,
+          ...(extractedId === undefined ? {} : { questionId: extractedId }),
+          message: `${formatFieldPath(issue.path)}${issue.message}`,
+        });
+      }
+      if (extractedId !== undefined) {
+        reportQuestionId(extractedId, fileLabel, questionIndex, issues, firstSeenIds);
+      }
+      return;
     }
-    source.data.forEach((rawQuestion: unknown, zeroBasedIndex: number) => {
-      const questionIndex = zeroBasedIndex + 1;
-      const parsed = questionSchema.safeParse(rawQuestion);
-      const extractedId = extractRawQuestionId(rawQuestion);
 
-      if (!parsed.success) {
-        for (const issue of parsed.error.issues) {
-          issues.push({
-            file: source.file,
-            questionIndex,
-            ...(extractedId === undefined ? {} : { questionId: extractedId }),
-            message: `${formatFieldPath(issue.path)}${issue.message}`,
-          });
-        }
-        // A structurally broken question still participates in duplicate-id
-        // diagnostics when its id is readable, so authors see every repeat at once.
-        if (extractedId !== undefined) {
-          reportQuestionId(extractedId, source.file, questionIndex, issues, firstSeenIds);
-        }
-        return;
-      }
+    const question = parsed.data;
+    for (const problem of validateQuestionRules(question)) {
+      issues.push({ file: fileLabel, questionIndex, questionId: question.id, message: problem });
+    }
+    reportQuestionId(question.id, fileLabel, questionIndex, issues, firstSeenIds);
+    questions.push(question);
+  });
 
-      const question = parsed.data;
-      for (const problem of validateQuestionRules(question)) {
-        issues.push({ file: source.file, questionIndex, questionId: question.id, message: problem });
-      }
-      reportQuestionId(question.id, source.file, questionIndex, issues, firstSeenIds);
-      questions.push(question);
-    });
-  }
-
-  if (questions.length === 0 && issues.length === 0) {
-    issues.push({ message: "没有题目：需要提供至少一道题（questions.json 或 questions/*.json）" });
-  }
   return { questions, issues };
 }
 
@@ -282,7 +328,7 @@ function formatKeys(keys: readonly string[]): string {
   return keys.length === 0 ? "无" : keys.join("、");
 }
 
-/** Track question ids across files (including schema-invalid questions with a readable id). */
+/** Track question ids inside one chapter (including schema-invalid questions with a readable id). */
 function reportQuestionId(
   id: string,
   file: string,

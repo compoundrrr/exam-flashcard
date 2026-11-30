@@ -1,9 +1,10 @@
-import type { CourseMeta, Question } from "@shared/contract";
+import type { CourseMeta } from "@shared/contract";
+import type { Chapter } from "./chapter";
 
-/** A fully validated course: metadata plus all of its questions. */
+/** A fully validated course: metadata plus all of its valid chapters. */
 export interface Course {
   meta: CourseMeta;
-  questions: Question[];
+  chapters: Chapter[];
 }
 
 /** Course directory names double as course ids (kebab-case, lower-case ASCII). */

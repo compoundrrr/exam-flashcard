@@ -36,9 +36,16 @@ async function main(): Promise<void> {
 
   // Warm scan so startup logs already show the loaded data and data warnings.
   const { courses, warnings } = await repository.listCourses();
-  const questionCount = courses.reduce((total, course) => total + course.questions.length, 0);
+  const chapterCount = courses.reduce((total, course) => total + course.chapters.length, 0);
+  const questionCount = courses.reduce(
+    (total, course) =>
+      total + course.chapters.reduce((sum, chapter) => sum + chapter.questions.length, 0),
+    0,
+  );
   logger.info(`题库目录：${coursesDir}`);
-  logger.info(`已加载 ${courses.length} 门课程（共 ${questionCount} 道题目），${warnings.length} 条数据警告`);
+  logger.info(
+    `已加载 ${courses.length} 门课程（${chapterCount} 个章节、${questionCount} 道题目），${warnings.length} 条数据警告`,
+  );
   if (courses.length === 0) {
     logger.warn("当前没有可用课程；请检查题库数据，或运行 npm run validate:data 排查。");
   }

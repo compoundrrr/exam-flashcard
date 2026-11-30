@@ -1,18 +1,24 @@
 import type {
+  ChapterQuestionsResponse,
+  ChapterSummary,
   CourseQuestionsResponse,
   CourseSummary,
   CoursesResponse,
 } from "@shared/contract";
+import type { Chapter } from "../domain/chapter";
 import type { Course } from "../domain/course";
 import type { CourseRepository } from "./courseRepository";
 
 /** HTTP-facing use cases implemented by {@link CourseService}. */
 export interface CourseServicePort {
   listCourses(): Promise<CoursesResponse>;
+  /** All questions of a course, aggregated across its valid chapters in display order. */
   getCourseQuestions(courseId: string): Promise<CourseQuestionsResponse>;
+  /** Questions (and summary) of one chapter. */
+  getChapterQuestions(courseId: string, chapterId: string): Promise<ChapterQuestionsResponse>;
 }
 
-/** Application service: maps validated courses to the shared contract DTOs. */
+/** Application service: maps validated courses/chapters to the shared contract DTOs. */
 export class CourseService implements CourseServicePort {
   constructor(private readonly repository: CourseRepository) {}
 
@@ -26,12 +32,39 @@ export class CourseService implements CourseServicePort {
 
   async getCourseQuestions(courseId: string): Promise<CourseQuestionsResponse> {
     const course = await this.repository.getCourse(courseId);
-    return { course: course.meta, questions: course.questions };
+    const questions = sortChapters(course.chapters).flatMap((chapter) => chapter.questions);
+    return { course: course.meta, questions };
+  }
+
+  async getChapterQuestions(
+    courseId: string,
+    chapterId: string,
+  ): Promise<ChapterQuestionsResponse> {
+    const { course, chapter } = await this.repository.getChapter(courseId, chapterId);
+    return { course, chapter: toChapterSummary(chapter), questions: chapter.questions };
   }
 }
 
+export function toChapterSummary(chapter: Chapter): ChapterSummary {
+  return { ...chapter.meta, questionCount: chapter.questions.length };
+}
+
 export function toCourseSummary(course: Course): CourseSummary {
-  return { ...course.meta, questionCount: course.questions.length };
+  const chapters = sortChapters(course.chapters).map(toChapterSummary);
+  const questionCount = chapters.reduce((total, chapter) => total + chapter.questionCount, 0);
+  return { ...course.meta, questionCount, chapterCount: chapters.length, chapters };
+}
+
+/** Manual `order` first (ascending), then id for a stable order. */
+export function compareChapters(left: Chapter, right: Chapter): number {
+  const leftOrder = left.meta.order ?? Number.POSITIVE_INFINITY;
+  const rightOrder = right.meta.order ?? Number.POSITIVE_INFINITY;
+  if (leftOrder !== rightOrder) return leftOrder - rightOrder;
+  return left.meta.id.localeCompare(right.meta.id);
+}
+
+export function sortChapters(chapters: readonly Chapter[]): Chapter[] {
+  return [...chapters].sort(compareChapters);
 }
 
 /** Manual `order` first (ascending), then title, then id for a stable order. */
