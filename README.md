@@ -76,7 +76,7 @@ npm run new:course -- <slug> "<课程名>"   # 生成一门新课的数据目录
 
 ## 题库结构（面向后续写题 agent）
 
-**完整规范见 [`docs/question-format.md`](docs/question-format.md)，内容来源与置信度见 [`docs/question-sources.md`](docs/question-sources.md)。**
+**完整规范见 [`docs/question-format.md`](docs/question-format.md)。**
 
 ```text
 data/courses/<course-id>/          # 一门课程一个子目录，目录名 = course-id
@@ -91,33 +91,33 @@ data/courses/<course-id>/          # 一门课程一个子目录，目录名 = c
 
 ```json
 {
-  "id": "cartilage-biphasic-creep",
+  "id": "example-single-1",
   "type": "single",
-  "stem": "题干文本，可含换行",
+  "stem": "示例单选题：题干文本，可含换行（本题无实际含义）。",
   "options": [
-    { "key": "A", "text": "选项 A" },
-    { "key": "B", "text": "选项 B" },
-    { "key": "C", "text": "选项 C" },
-    { "key": "D", "text": "选项 D" }
+    { "key": "A", "text": "示例选项 A" },
+    { "key": "B", "text": "示例选项 B" },
+    { "key": "C", "text": "示例选项 C" },
+    { "key": "D", "text": "示例选项 D" }
   ],
   "answer": ["B"],
-  "explanation": "解析：讲清为什么，以及干扰项错在哪。",
-  "tags": ["第6章 关节软骨"]
+  "explanation": "示例解析：占位内容，无实际含义；正式题库请写清答案依据。",
+  "tags": ["示例标签"]
 }
 ```
 
 写题流程：
 
 ```bash
-npm run new:course -- pathology "病理学"   # 1. 建课程目录（也可手动建）
-# 2. 编辑 data/courses/pathology/questions.json，格式见 docs/question-format.md
+npm run new:course -- my-course "我的课程"   # 1. 建课程目录（也可手动建）
+# 2. 编辑 data/courses/my-course/questions.json，格式见 docs/question-format.md
 npm run validate:data                      # 3. 校验，0 错误才算完成
 # 4. 闪卡窗口刷新即可看到新课程
 ```
 
 校验失败时，`validate:data` 会打印**文件名、第几题、题目 id 和具体原因**；坏课程不会让整个服务崩溃，只会在前端顶部显示一条警告并暂不展示。
 
-> 当前内置 3 门示例课程（生物力学 / 医用电子学 / 医学影像人工智能，各 8 题），用于演示三种题型与完整流程；属于“示例题库，可持续补充”。其中医学影像 AI 题目无本机课程讲义支撑，正式复习前请以课件核对。
+> 当前内置 1 门示例题库（ID：`example`，6 题：单选 2 / 多选 2 / 判断 2），**所有题目均为占位内容、没有实际含义**，仅用于演示界面与数据结构。正式复习时请整体替换为自己的课程题库（可参考下方写题流程）。
 
 ---
 
@@ -187,7 +187,7 @@ TypeScript 契约的**唯一来源**是 [`src/shared/contract.ts`](src/shared/co
 ```bash
 npm run typecheck     # TypeScript strict（noUncheckedIndexedAccess 等）
 npm test              # 133 个测试：后端 103 + 前端 30
-npm run validate:data # 真实题库 3 门课 / 24 题
+npm run validate:data # 示例题库 1 门课 / 6 题
 npm run build         # 产物：dist/web + dist/server
 ```
 
@@ -202,3 +202,4 @@ npm run build         # 产物：dist/web + dist/server
 - 题干/选项/解析目前是纯文本（保留换行），不支持 Markdown、图片、LaTeX 公式渲染；公式请用 Unicode 字符（如 σ、ε、Δ）。
 - 每次请求都全量扫描题库；题目规模到数千题时可给仓储加 mtime 缓存，但当前规模无必要。
 - 窗口关闭不会停止后台服务；回到终端 `Ctrl+C` 停止。
+- 内置的 `data/courses/example` 是纯占位示例题库（无真实课程内容），请在正式复习前替换成自己的题目。
