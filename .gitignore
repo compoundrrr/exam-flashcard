@@ -5,3 +5,6 @@ dist/
 .idea/
 .vscode/
 coverage/
+
+# 本地题库数据（不提交到公开仓库）
+data/courses/

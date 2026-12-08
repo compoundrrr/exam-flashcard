@@ -33,6 +33,8 @@ npm start            # 构建前后端 → 启动 http://127.0.0.1:4317 → 自�
 
 也可以在 Finder 中双击 **`启动闪卡.command`**（首次会自动安装依赖）。
 
+> 本仓库不附带题库数据。首次运行前请在 `data/courses/` 下添加自己的课程题库（该目录已被 gitignore 忽略）；创建流程见下方「题库结构」。
+
 其他常用命令：
 
 ```bash
@@ -130,7 +132,7 @@ npm run validate:data                                            # 4. 校验，0
 
 校验失败时，`validate:data` 会打印**章节文件、章节 id、第几题、题目 id 和具体原因**；坏章节不会让整个服务崩溃，只会在前端顶部显示警告并跳过。
 
-> 当前内置 1 门示例题库（ID：`example`，3 章 × 2 题 = 6 题），**所有题目均为占位内容、没有实际含义**，仅用于演示章节展开、三种题型与解答交互。正式复习时请逐章替换为自己的课程题库。
+> 本仓库**不附带任何课程题库**：`data/courses/` 已加入 `.gitignore`，请把自己的题库留在本地。首次使用可按下方流程创建课程与章节，格式见 [写题规范](docs/question-format.md)。
 
 ---
 
@@ -204,7 +206,7 @@ TypeScript 契约的**唯一来源**是 [`src/shared/contract.ts`](src/shared/co
 ```bash
 npm run typecheck     # TypeScript strict（noUncheckedIndexedAccess 等）
 npm test              # 175 个测试：后端 126 + 前端 49
-npm run validate:data # 示例题库 1 门课 / 3 章 / 6 题
+npm run validate:data # 校验本地题库（需先在 data/courses/ 中放入课程）
 npm run build         # 产物：dist/web + dist/server
 ```
 
@@ -219,6 +221,6 @@ npm run build         # 产物：dist/web + dist/server
 - 题干/选项/解析目前是纯文本（保留换行），不支持 Markdown、图片、LaTeX 公式渲染；公式请用 Unicode 字符（如 σ、ε、Δ）。
 - 每次请求都全量扫描题库；题目规模到数千题时可给仓储加 mtime 缓存，但当前规模无必要。
 - 窗口关闭不会停止后台服务；回到终端 `Ctrl+C` 停止。
-- 内置的 `data/courses/example` 是纯占位示例题库（无真实课程内容），请在正式复习前替换成自己的题目。
+- 仓库不包含题库数据；`data/courses/` 已被 gitignore，适合在本地存放个人/课程题库。
 - 旧版单文件 `questions.json` / `questions/` 已不再加载，需按 [写题规范](docs/question-format.md) 迁移到 `chapters/`；检测到旧文件会显示迁移警告。
 - 章节文件只有通过校验且至少有 1 道题才会显示；材料未到手的章节不必提前创建空文件。

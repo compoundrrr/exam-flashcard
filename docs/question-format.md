@@ -2,7 +2,7 @@
 
 > 面向“后续写题 agent / 内容贡献者”的权威文档：按本文写题即可被后端正确加载、被前端按章节展示与判分。
 > 数据结构契约以 `src/shared/contract.ts` 为准；本文与它冲突时以 contract 为准并同步更新本文。
-> 最后更新：课程逐章模型（`course.json` + `chapters/<chapter-id>.json`）；当前内置 `example` 课程全部为占位内容。
+> 最后更新：课程逐章模型（`course.json` + `chapters/<chapter-id>.json`）；题库数据保存在本地 `data/courses/`，不纳入本仓库。
 
 ## 0. 一分钟速查
 
@@ -139,8 +139,6 @@ exam-flashcards/
 5. 刷新页面，确认课程下出现各章节、题量与预期一致。
 
 > 快速迁移技巧：`npm run new:chapter -- <course-id> <chapter-id> "<章节标题>"` 先生成章节文件骨架，再把旧题粘进 `questions` 数组，比手写整个文件更不容易漏字段。
->
-> 内置 `example` 的占位示例就是这样迁移的：旧 `questions.json` 的 6 道占位题 → `chapters/01-basics.json`（单选 + 判断）、`chapters/02-advanced.json`（单选 + 多选）、`chapters/03-extension.json`（多选 + 判断），共 3 章 6 题。
 
 ### 2.5 章节容错与定位
 
@@ -367,7 +365,7 @@ npm run validate:data
 
 ## 7. 质量规范（正式题库适用）
 
-1. **当前内置 `example` 课程全部为占位内容**：题目、选项、解析都没有实际含义，仅用于演示章节展开、三种题型与解答交互。正式复习前请整体替换为自己的课程题库（可逐章替换）。
+1. **本仓库不附带题库数据**：题库放在本地 `data/courses/`（已被 `.gitignore` 忽略），下面的质量规范适用于你为自己课程编写的正式题库。
 2. **一题一考点**：题干聚焦一个知识点；不要把 3 个概念混在一题里。
 3. **答案唯一且无歧义**：单选要有“唯一最准确”的答案；多选要问“哪些”，答案集合明确；判断句要么明确正确、要么明确错误（避免“部分正确”）。
 4. **干扰项合理**：用常见误区、相邻概念、反方向陈述做干扰项；不要用一眼假的凑数项。
@@ -390,14 +388,16 @@ npm run validate:data
 
 因此：**不要只在章节 JSON 里写一个未注册的 `type` 或新字段**——校验会报错，或前端不会显示。涉及代码/配置的扩展先与 Lead 确认，并补对应测试。
 
-## 9. 本仓库现有示例（1 门课程 / 3 章 / 6 题）
+## 9. 本仓库的数据策略
 
-| 课程 | 章节文件 | 章节 id | 章节标题 | order | 题量 | 题型分布 |
-|---|---|---|---|---|---|---|
-| `example` | `chapters/01-basics.json` | `01-basics` | 第 1 章 · 示例基础 | 1 | 2 | 单选 1 + 判断 1 |
-| `example` | `chapters/02-advanced.json` | `02-advanced` | 第 2 章 · 示例进阶 | 2 | 2 | 单选 1 + 多选 1 |
-| `example` | `chapters/03-extension.json` | `03-extension` | 第 3 章 · 示例扩展 | 3 | 2 | 多选 1 + 判断 1 |
+本仓库只包含程序代码与文档，**不附带任何课程题库**。运行时题库放在 `data/courses/<course-id>/`，该目录已被 `.gitignore` 忽略，不会被误提交到公开仓库。
 
-- 合计：**1 门课程 / 3 章 / 6 题**（单选 2、多选 2、判断 2）。
-- 全部题目均为**占位内容、无实际含义**，仅用于演示章节展开、三种题型与解答交互；可逐章替换为正式题库。
-- 新增章节的最小流程：复制一个现有章节文件 → 改文件名与 `id`/`title`/`order` → 替换 `questions` → `npm run validate:data` → 刷新页面。
+创建题库的最小流程：
+
+1. `npm run new:course -- my-course "我的课程"`
+2. `npm run new:chapter -- my-course 01-intro "第 1 章 · 绪论"`
+3. 按第 3 节往 `questions` 数组写题（每章至少 1 题）
+4. `npm run validate:data` 校验
+5. 启动/刷新应用，在左侧展开课程即可看到章节
+
+> 如果想让题库进入 git，请先确认仓库是私有的，或像本仓库一样用 `.gitignore` 排除 `data/courses/`，避免课程内容意外公开。
