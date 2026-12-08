@@ -130,7 +130,7 @@ describe("HTTP API（章节模型 + 真实文件仓储 + 临时题库）", () =>
     expect(legacyWarning?.message).toContain("旧版题目格式");
   });
 
-  it("GET /api/courses/:id/questions 聚合全部有效章节（章节顺序）", async () => {
+  it("GET /api/courses/:id/questions 按章节顺序聚合，并附加 chapterId / chapterTitle", async () => {
     const response = await getJson<CourseQuestionsResponse>(
       `${server.baseUrl}/api/courses/biology/questions`,
     );
@@ -142,6 +142,17 @@ describe("HTTP API（章节模型 + 真实文件仓储 + 临时题库）", () =>
       "bio-q1",
       "bio-q2",
       "bio-q3",
+    ]);
+    expect(
+      response.body.questions.map(({ id, chapterId, chapterTitle }) => ({
+        id,
+        chapterId,
+        chapterTitle,
+      })),
+    ).toEqual([
+      { id: "bio-q1", chapterId: "01-cells", chapterTitle: "第 1 章 细胞" },
+      { id: "bio-q2", chapterId: "01-cells", chapterTitle: "第 1 章 细胞" },
+      { id: "bio-q3", chapterId: "02-genetics", chapterTitle: "第 2 章 遗传" },
     ]);
   });
 
@@ -160,6 +171,11 @@ describe("HTTP API（章节模型 + 真实文件仓储 + 临时题库）", () =>
       questionCount: 2,
     });
     expect(response.body.questions.map((question) => question.id)).toEqual(["bio-q1", "bio-q2"]);
+    // 单章接口保持契约中的 Question[]，不携带聚合接口专用的 chapterId/chapterTitle。
+    for (const question of response.body.questions) {
+      expect(question).not.toHaveProperty("chapterId");
+      expect(question).not.toHaveProperty("chapterTitle");
+    }
   });
 
   it("章节不存在 / 章节数据无效 → 404 且错误信息说明章节 id", async () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ChapterSummary, CourseMeta, Question } from "@shared/contract";
+import type { ChapterQuestion, ChapterSummary, CourseMeta } from "@shared/contract";
 import {
   fetchChapterQuestions,
   fetchCourseQuestions,
@@ -16,7 +16,8 @@ export interface QuestionBankData {
   course: CourseMeta;
   /** `null` for the aggregated all-chapters view. */
   chapter: ChapterSummary | null;
-  questions: Question[];
+  /** Every question is tagged with the chapter it came from (all views). */
+  questions: ChapterQuestion[];
 }
 
 export interface QuestionBankResource {
@@ -61,7 +62,13 @@ export function useQuestionBank(selection: QuestionSelection | null): QuestionBa
           selectionKey: requestKey,
           course: payload.course,
           chapter: payload.chapter,
-          questions: payload.questions,
+          // Normalize the single-chapter payload so every view exposes the
+          // same ChapterQuestion shape (needed by the mistake notebook refs).
+          questions: payload.questions.map((question) => ({
+            ...question,
+            chapterId: payload.chapter.id,
+            chapterTitle: payload.chapter.title,
+          })),
         }))
       : fetchCourseQuestions(courseId, controller.signal).then((payload) => ({
           selectionKey: requestKey,

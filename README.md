@@ -1,22 +1,28 @@
 # 期末复习 · 闪卡
 
-一个本地运行的期末复习闪卡应用：左侧按「课程 → 章节」选题库，右侧一次专注一道题；支持单选、多选、判断对错，作答后可展开查看正确答案与解析。课程可以只提供已经拿到的章节，随复习进度逐章补充。
+一个本地运行的期末复习闪卡应用：左侧按「课程 → 章节」选题库，右侧一次专注一道题；支持单选、多选、判断对错，作答后可展开查看正确答案与解析。做错的题会自动进入**错题本**，做对后自动移出。课程可以只提供已经拿到的章节，随复习进度逐章补充。
 
-- **前端**：React 19 + Vite + TypeScript，简洁的纸感复习界面；课程栏可展开为章节题库，支持“全部章节”聚合视图、键盘操作与移动端布局。
+- **前端**：React 19 + Vite + TypeScript，简洁的纸感复习界面；课程栏可展开为章节题库，错题本与课程并列，支持“全部章节”聚合视图、键盘操作与移动端布局。
 - **后端**：Node.js + Express + Zod，分层架构；从 `data/courses/<course-id>/chapters/` 读取一章一个的结构化题库，对外提供 REST API。
 - **启动方式**：`npm start` 自动构建、启动本地服务，并用 Edge/Chrome 的 `--app` 模式唤起一个无地址栏的应用窗口（不依赖 Electron）。
 - **扩展方式**：新增课程 = 新建课程子目录；新增一章 = 在 `chapters/` 下新增一个 JSON 文件，无需改代码。
 
 ## 界面预览
 
-| 作答前 | 展开解答 |
+| 作答前 | 答错后自动加入错题本 |
 | --- | --- |
-| ![闪卡首屏](docs/assets/preview-home.png) | ![展开解答](docs/assets/preview-answer.png) |
+| ![闪卡首屏](docs/assets/preview-home.png) | ![自动加入错题本](docs/assets/preview-answer.png) |
+
+<p align="center">
+  <img src="docs/assets/preview-notebook.png" alt="错题本视图" width="700" />
+  <br />
+  <sub>错题本：与课程并列，跨课程/章节复习，答对后自动移出</sub>
+</p>
 
 <p align="center">
   <img src="docs/assets/preview-mobile.png" alt="移动端布局" width="300" />
   <br />
-  <sub>移动端：课程 chips + 当前课程的章节 chips</sub>
+  <sub>移动端：错题本 chip + 课程 chips + 章节 chips</sub>
 </p>
 
 ---
@@ -67,14 +73,29 @@ npm run new:chapter -- <课程ID> <章节ID> "<章节名>"  # 生成一个章节
 | --- | --- |
 | 课程栏 | 左侧课程树：点击课程名选中「全部章节」并展开，右侧箭头按钮展开/收起章节；子项含「全部章节」与各章题库；移动端为课程 chips + 章节 chips |
 | 章节复习 | 选中某章只练该章题目；选「全部章节」按课程顺序练整门课 |
+| 错题本 | 与课程并列；选错并查看解答后自动收集，做对后自动移出；跨课程/章节复习 |
 | 选项 | 单选/判断为单选；多选可点击多个，未揭晓前可自由修改 |
 | 查看解答 | 展开正确答案与解析；再点「收起解答」收起（选项仍锁定） |
 | 重新作答 | 揭晓后出现，清空本题选择与解答状态 |
 | 上一题 / 下一题 | 切换题目并重置状态，首尾自动禁用 |
 | 键盘 | `←` / `→` 切题，`1`–`4` 选择选项，`Space` / `Enter` 查看或收起解答 |
-| 记忆 | 自动记住上次复习的课程与章节（localStorage） |
+| 记忆 | 自动记住上次复习的课程与章节；错题本也持久化在 localStorage |
 
 三种题型：单选（4 个选项，恰 1 个答案）、多选（4 个选项，2–4 个答案）、判断（T/F 2 个选项，恰 1 个答案）。正确/错误同时用图标与文字标识，不只依赖颜色。
+
+
+---
+
+## 错题本
+
+- **自动收集**：在课程、单章或「全部章节」视图中，先选择选项再点「查看解答」：
+  - 答案错误（多选少选/多选也算错）→ 自动加入错题本；重复做错不会重复收录；
+  - 答案正确且该题已在错题本中 → 自动移出；
+  - 未作答直接查看解答 → 不改变错题本。
+- **只在做对时移除**：错题本没有手动删除/清空按钮，只有再次做对才会移出。
+- **独立视图**：桌面侧栏「错题本」与课程列表并列（带实时数量），移动端在课程 chips 同级；题面顶部显示题目来源（课程 · 章节）。
+- **持久化边界**：错题本保存在浏览器 `localStorage`（key：`exam-flashcards:mistakes:v1`），不会上传到后端或题库目录；换浏览器或清除站点数据会丢失。
+- **容错**：题库更新后已删除的题目会被安全跳过；错题本加载成功后会自动清理这些失效引用，保持数量与可见题目一致；存储损坏按空错题本处理，不会崩溃。
 
 ---
 
@@ -144,7 +165,7 @@ npm run validate:data                                            # 4. 校验，0
 | --- | --- |
 | `GET /api/health` | `{ status: "ok", courseCount, warningCount }` |
 | `GET /api/courses` | `{ courses: CourseSummary[], warnings: DataWarning[] }`；每门课含 `chapterCount`、`questionCount` 与按序排列的 `chapters[]` |
-| `GET /api/courses/:courseId/questions` | 全部章节聚合：`{ course: CourseMeta, questions: Question[] }`；课程不存在/无有效章节 → 404 |
+| `GET /api/courses/:courseId/questions` | 全部章节聚合：`{ course: CourseMeta, questions: ChapterQuestion[] }`；每题带 `chapterId` / `chapterTitle`（错题本定位用）；课程不存在/无有效章节 → 404 |
 | `GET /api/courses/:courseId/chapters/:chapterId/questions` | 单章题库：`{ course, chapter: ChapterSummary, questions: Question[] }`；章节不存在/数据无效 → 404 |
 | 其他 `/api/*` | `404 { error: { code, message } }` |
 
@@ -205,12 +226,12 @@ TypeScript 契约的**唯一来源**是 [`src/shared/contract.ts`](src/shared/co
 
 ```bash
 npm run typecheck     # TypeScript strict（noUncheckedIndexedAccess 等）
-npm test              # 175 个测试：后端 126 + 前端 49
+npm test              # 195 个测试：后端 126 + 前端 69
 npm run validate:data # 校验本地题库（需先在 data/courses/ 中放入课程）
 npm run build         # 产物：dist/web + dist/server
 ```
 
-后端测试覆盖题型校验（选项数量/key/答案越界/重复 id）、章节模型与章节隔离、文件仓储容错、旧格式迁移提示、API 状态码与契约、配置解析、窗口启动器、CLI 退出码；前端测试覆盖章节选择与回退、判分、键盘映射、localStorage 兼容等纯逻辑。视觉与端到端交互另由 headless Edge 截图与 QA 人工复核验证。
+后端测试覆盖题型校验（选项数量/key/答案越界/重复 id）、章节模型与章节隔离、文件仓储容错、旧格式迁移提示、API 状态码与契约、配置解析、窗口启动器、CLI 退出码；前端测试覆盖章节选择与回退、判分、键盘映射、错题本收集/移除与存储容错、localStorage 兼容等纯逻辑。视觉与端到端交互另由 headless Edge 截图与 QA 人工复核验证。
 
 ---
 
@@ -222,5 +243,6 @@ npm run build         # 产物：dist/web + dist/server
 - 每次请求都全量扫描题库；题目规模到数千题时可给仓储加 mtime 缓存，但当前规模无必要。
 - 窗口关闭不会停止后台服务；回到终端 `Ctrl+C` 停止。
 - 仓库不包含题库数据；`data/courses/` 已被 gitignore，适合在本地存放个人/课程题库。
+- 错题本仅存于当前浏览器的 localStorage，不跨设备同步；清除浏览器站点数据会丢失错题记录。
 - 旧版单文件 `questions.json` / `questions/` 已不再加载，需按 [写题规范](docs/question-format.md) 迁移到 `chapters/`；检测到旧文件会显示迁移警告。
 - 章节文件只有通过校验且至少有 1 道题才会显示；材料未到手的章节不必提前创建空文件。

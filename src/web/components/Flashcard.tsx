@@ -4,6 +4,11 @@ import { AnswerPanel } from "./AnswerPanel";
 import { ResetIcon } from "./icons";
 import { OptionList } from "./OptionList";
 
+export interface NotebookNotice {
+  tone: "added" | "removed";
+  message: string;
+}
+
 interface FlashcardProps {
   question: Question;
   selectedKeys: string[];
@@ -11,6 +16,8 @@ interface FlashcardProps {
   revealed: boolean;
   /** Explanation panel is currently expanded. */
   answerVisible: boolean;
+  /** Quiet inline feedback after the answer changed the mistake notebook. */
+  notice?: NotebookNotice | null;
   onSelect: (key: string) => void;
   onToggleAnswer: () => void;
   onReset: () => void;
@@ -22,6 +29,7 @@ export function Flashcard({
   selectedKeys,
   revealed,
   answerVisible,
+  notice,
   onSelect,
   onToggleAnswer,
   onReset,
@@ -70,6 +78,15 @@ export function Flashcard({
           </button>
         ) : null}
       </div>
+
+      {notice ? (
+        <p className={`notebook-note notebook-note--${notice.tone}`} role="status">
+          <span className="notebook-note-icon" aria-hidden="true">
+            {notice.tone === "removed" ? "✓" : "＋"}
+          </span>
+          {notice.message}
+        </p>
+      ) : null}
 
       {revealed && answerVisible ? (
         <AnswerPanel id={answerPanelId} question={question} selectedKeys={selectedKeys} />

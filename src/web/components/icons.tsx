@@ -76,3 +76,28 @@ export function ChevronIcon() {
     </svg>
   );
 }
+
+export function MistakeBookIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
+      <path
+        d="M5 3.1h8.4A1.6 1.6 0 0 1 15 4.7v11.6H6.4A1.4 1.4 0 0 1 5 14.9V3.1Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M5 14.6a1.5 1.5 0 0 1 1.5-1.5H15"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M7.7 6.3h4.7M7.7 8.9h3.1"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}

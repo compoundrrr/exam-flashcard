@@ -1,4 +1,5 @@
 import type {
+  ChapterQuestion,
   ChapterQuestionsResponse,
   ChapterSummary,
   CourseQuestionsResponse,
@@ -12,7 +13,7 @@ import type { CourseRepository } from "./courseRepository";
 /** HTTP-facing use cases implemented by {@link CourseService}. */
 export interface CourseServicePort {
   listCourses(): Promise<CoursesResponse>;
-  /** All questions of a course, aggregated across its valid chapters in display order. */
+  /** All questions of a course in chapter display order, each tagged with its chapter. */
   getCourseQuestions(courseId: string): Promise<CourseQuestionsResponse>;
   /** Questions (and summary) of one chapter. */
   getChapterQuestions(courseId: string, chapterId: string): Promise<ChapterQuestionsResponse>;
@@ -32,7 +33,15 @@ export class CourseService implements CourseServicePort {
 
   async getCourseQuestions(courseId: string): Promise<CourseQuestionsResponse> {
     const course = await this.repository.getCourse(courseId);
-    const questions = sortChapters(course.chapters).flatMap((chapter) => chapter.questions);
+    // Tag each question with its chapter so the client (mistake notebook) can
+    // locate it; new objects are created so the single-chapter API stays unchanged.
+    const questions: ChapterQuestion[] = sortChapters(course.chapters).flatMap((chapter) =>
+      chapter.questions.map((question) => ({
+        ...question,
+        chapterId: chapter.meta.id,
+        chapterTitle: chapter.meta.title,
+      })),
+    );
     return { course: course.meta, questions };
   }
 

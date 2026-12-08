@@ -34,9 +34,9 @@ exam-flashcards/
 │  │  └─ cli/validateData.ts      # 面向写题 agent 的题库校验 CLI
 │  └─ web/
 │     ├─ api/client.ts            # typed fetch、错误归一化、响应守卫
-│     ├─ model/                   # 纯函数：选择语义、判分、显示格式、键盘、storage
-│     ├─ hooks/                   # useCourses / useQuestionBank（单章或聚合）/ 快捷键
-│     ├─ components/              # 侧栏、闪卡、选项、解答面板、导航、状态页
+│     ├─ model/                   # 纯函数：选择/判分/键盘/storage/错题本(mistakes)/ReviewItem
+│     ├─ hooks/                   # useCourses / useQuestionBank / useMistakeNotebook / useMistakeBank / 快捷键
+│     ├─ components/              # 侧栏（含错题本入口）、闪卡、选项、解答面板、导航、状态页
 │     └─ styles/global.css        # 设计变量 + 分层样式
 ├─ tests/server/                  # 后端 Vitest（临时目录夹具，不依赖真实 data/）
 ├─ index.html                     # Vite 入口
@@ -51,6 +51,8 @@ exam-flashcards/
   useCourses()  ──fetch──►  GET /api/courses
   useQuestionBank(选择) ──►  GET /api/courses/:id/questions         (全部章节)
                          或  GET /api/courses/:id/chapters/:cid/questions (单章)
+  useMistakeNotebook()        localStorage 错题引用（不经过后端）
+  useMistakeBank(错题条目) ─►  GET .../chapters/:cid/questions      (按章节解析错题)
                                 │
                                 ▼
                           http/app.ts  (Express Router)
@@ -72,6 +74,8 @@ exam-flashcards/
 ```
 
 单章详情：`getChapter(courseId, chapterId)` 每次重新读取课程目录，课程/章节 id 先过正则与路径约束，再交给校验器；坏章不会连累同课程其它章。
+
+全部章节接口的每道题会被 `CourseService` 附加 `chapterId/chapterTitle`，前端据此生成错题本需要的稳定引用（`courseId + chapterId + questionId`）；单章接口保持纯 Question。
 
 ## 3. 关键设计决策
 
@@ -111,9 +115,21 @@ exam-flashcards/
 ### 3.6 前端状态划分
 
 - **服务端状态**：`useCourses` 拉课程树，`useQuestionBank(selection)` 根据 `{courseId, chapterId}` 请求单章或全部章节聚合接口，AbortController 防止切换竞态；
-- **纯逻辑**：`model/quiz.ts`（选项语义/判分/格式化）、`model/selection.ts`（选择回退与有效化）、`model/keyboard.ts` 全部纯函数并有单测；
-- **UI 状态**：`App.tsx` 持有当前选择、展开的课程集合、题号、已选 key、是否揭晓；切课/切章/切题时统一重置；
-- **持久化**：最后选择 `{courseId, chapterId}`（null=全部章节）写 localStorage，兼容旧版纯 courseId 值，读写均有容错。
+- **错题本状态**：`useMistakeNotebook` 读写 localStorage 并维护实时数量；`useMistakeBank` 把错题引用按章节分组解析为统一 `ReviewItem`，失效引用安全跳过；
+- **纯逻辑**：`model/quiz.ts`（选项语义/判分/格式化）、`model/selection.ts`（选择回退与有效化）、`model/keyboard.ts`、`model/mistakes.ts`（收集/去重/移除/解析）全部纯函数并有单测；
+- **UI 状态**：`App.tsx` 持有当前视图（题库/错题本）、课程选择、展开的课程集合、题号、已选 key、是否揭晓；切视图/课程/章节/题时统一重置；
+- **持久化**：最后课程选择 `{courseId, chapterId}` 与错题本条目分别写 localStorage，读写均有容错；错题本不经过后端。
+
+### 3.7 错题本
+
+错题本是一个**前端本地状态**，不新增数据库/接口：
+
+- 引用身份：`{courseId, chapterId, questionId}`，以 `courseId::chapterId::questionId` 去重；localStorage key 为 `exam-flashcards:mistakes:v1`，条目带 `addedAt/lastWrongAt` 时间戳。
+- 规则集中在 `model/mistakes.ts` 的纯函数：答错 upsert（已存在则只刷新 lastWrongAt）、答对 remove、未作答不变；界面层没有手动删除入口。
+- 展示时由 `useMistakeBank` 按 course+chapter 分组调用现有章节接口取回题目，并按条目顺序组装；题库已删除的引用先安全跳过，**成功解析后自动从 localStorage 清理**（网络失败不清理），加载失败可重试。
+- “全部章节”聚合接口给每题附加 `chapterId/chapterTitle`，因此聚合视图答错也能得到准确的错题引用。
+- 错题本视图使用会话快照：答对后立即写 localStorage/更新侧栏数量，但当前卡片保留解析；导航/重新进入时按已移除引用过滤，最后一张答对后导航会进入空状态。
+- 错题本为空、存储损坏、引用全部失效都有独立空/错误状态。
 
 ## 4. 扩展怎么做
 
@@ -171,7 +187,7 @@ interface CourseRepository {
 | 命令 | 作用 |
 | --- | --- |
 | `npm run typecheck` | 全项目 strict TS 检查（前后端 + 测试） |
-| `npm test` | 后端 126 + 前端 49 个纯逻辑/HTTP/仓储测试 |
+| `npm test` | 后端 126 + 前端 69 个纯逻辑/HTTP/仓储测试 |
 | `npm run validate:data` | 对真实题库做领域规则校验 |
 | `npm run build` | 前端产物与后端单文件 bundle（esbuild，deps external） |
 
@@ -186,4 +202,6 @@ interface CourseRepository {
 - 仓库不附带题库数据；运行时 `data/courses/` 由 `.gitignore` 排除，个人题库不会随代码提交；
 - 题库加载为全量重扫，未做缓存与索引；
 - 旧版单文件 `questions.json` / `questions/` 已废弃，不做向后兼容加载（仅给迁移 warning）；
-- 章节文件粒度为「一章一个 JSON」：超长章节可自行再拆文件或引入分页，但当前模型未支持章内分页。
+- 章节文件粒度为「一章一个 JSON」：超长章节可自行再拆文件或引入分页，但当前模型未支持章内分页；
+- 错题本只存浏览器 localStorage，不跨设备同步、不进入题库数据；清除站点数据会丢失；错题只能通过做对移除（设计如此，无手动删除）；
+- 错题本数量是本地引用条数；题库删题/改章节产生的失效引用只在打开错题本并成功解析后自动清理（浏览题库时徽标可能暂时大于真实可复习数）。

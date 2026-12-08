@@ -3,7 +3,7 @@ import type { CourseSummary } from "@shared/contract";
 import { formatExamDate } from "../model/quiz";
 import { ALL_CHAPTERS_LABEL, type QuestionSelection } from "../model/selection";
 import { blurAfterPointerActivation } from "../lib/interaction";
-import { BookmarkIcon, ChevronIcon } from "./icons";
+import { BookmarkIcon, ChevronIcon, MistakeBookIcon } from "./icons";
 import { SidebarListSkeleton } from "./LoadingSkeleton";
 
 interface CourseSidebarProps {
@@ -12,8 +12,13 @@ interface CourseSidebarProps {
   expandedCourseIds: ReadonlySet<string>;
   loading: boolean;
   failed?: boolean;
+  /** Live mistake-notebook count shown next to the notebook entry. */
+  notebookCount: number;
+  /** Notebook view: the notebook entry is the current destination. */
+  notebookActive: boolean;
   onSelect: (selection: QuestionSelection) => void;
   onToggleExpand: (courseId: string) => void;
+  onOpenNotebook: () => void;
 }
 
 function examLabel(course: CourseSummary): string | null {
@@ -57,13 +62,16 @@ export function CourseSidebar({
   expandedCourseIds,
   loading,
   failed = false,
+  notebookCount,
+  notebookActive,
   onSelect,
   onToggleExpand,
+  onOpenNotebook,
 }: CourseSidebarProps) {
   const activeCourse = selection
     ? (courses.find((course) => course.id === selection.courseId) ?? null)
     : null;
-  const allSelected = Boolean(activeCourse) && selection?.chapterId === null;
+  const allSelected = !notebookActive && Boolean(activeCourse) && selection?.chapterId === null;
 
   const emptyText = failed ? "课程加载失败" : "暂无课程";
 
@@ -75,7 +83,14 @@ export function CourseSidebar({
   useLayoutEffect(() => {
     revealActiveChip(courseChipsRef.current);
     revealActiveChip(chapterChipsRef.current);
-  }, [selection?.courseId, selection?.chapterId, activeCourse?.id, activeCourse?.chapters.length, loading]);
+  }, [
+    selection?.courseId,
+    selection?.chapterId,
+    activeCourse?.id,
+    activeCourse?.chapters.length,
+    loading,
+    notebookActive,
+  ]);
 
   return (
     <aside className="sidebar" aria-label="课程">
@@ -88,6 +103,25 @@ export function CourseSidebar({
           <p className="brand-sub">Flashcards</p>
         </div>
       </div>
+
+      <button
+        type="button"
+        className={`notebook-entry${notebookActive ? " is-active" : ""}`}
+        aria-current={notebookActive ? "true" : undefined}
+        aria-label={`错题本，${notebookCount} 道题`}
+        onClick={(event) => {
+          blurAfterPointerActivation(event);
+          onOpenNotebook();
+        }}
+      >
+        <span className="notebook-entry-icon" aria-hidden="true">
+          <MistakeBookIcon />
+        </span>
+        <span className="notebook-entry-label">错题本</span>
+        <span className={`notebook-count${notebookCount === 0 ? " is-zero" : ""}`}>
+          {notebookCount}
+        </span>
+      </button>
 
       <div className="sidebar-head">
         <h2>课程</h2>
@@ -102,7 +136,7 @@ export function CourseSidebar({
         ) : (
           <ul className="course-tree">
             {courses.map((course) => {
-              const isActiveCourse = selection?.courseId === course.id;
+              const isActiveCourse = !notebookActive && selection?.courseId === course.id;
               const isAllSelected = isActiveCourse && selection?.chapterId === null;
               const expanded = expandedCourseIds.has(course.id);
               const hasChapters = course.chapters.length > 0;
@@ -221,11 +255,27 @@ export function CourseSidebar({
             <div
               className="mobile-chips"
               role="group"
-              aria-label="课程选择"
+              aria-label="课程与错题本"
               ref={courseChipsRef}
             >
+              <button
+                type="button"
+                className={`chip chip--notebook${notebookActive ? " is-active" : ""}`}
+                aria-current={notebookActive ? "true" : undefined}
+                aria-label={`错题本，${notebookCount} 道题`}
+                onClick={(event) => {
+                  blurAfterPointerActivation(event);
+                  onOpenNotebook();
+                }}
+              >
+                <span className="chip-notebook-icon" aria-hidden="true">
+                  <MistakeBookIcon />
+                </span>
+                错题本
+                <span className="chip-count notebook-chip-count">{notebookCount}</span>
+              </button>
               {courses.map((course) => {
-                const isActiveCourse = selection?.courseId === course.id;
+                const isActiveCourse = !notebookActive && selection?.courseId === course.id;
                 return (
                   <button
                     key={course.id}
@@ -244,7 +294,7 @@ export function CourseSidebar({
               })}
             </div>
 
-            {activeCourse && activeCourse.chapters.length > 0 ? (
+            {!notebookActive && activeCourse && activeCourse.chapters.length > 0 ? (
               <div
                 className="mobile-chips mobile-chips--chapters"
                 role="group"

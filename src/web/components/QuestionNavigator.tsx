@@ -6,10 +6,22 @@ interface QuestionNavigatorProps {
   total: number;
   onPrev: () => void;
   onNext: () => void;
+  /**
+   * Notebook view: a card was removed but is still displayed, so keep both
+   * arrows enabled to let the user flush the removed card (even on the last
+   * remaining card) and reach the empty state.
+   */
+  pendingRemoval?: boolean;
 }
 
 /** Previous/next controls and the thin question progress line. */
-export function QuestionNavigator({ index, total, onPrev, onNext }: QuestionNavigatorProps) {
+export function QuestionNavigator({
+  index,
+  total,
+  onPrev,
+  onNext,
+  pendingRemoval = false,
+}: QuestionNavigatorProps) {
   const percent = progressPercent(index, total);
 
   return (
@@ -21,7 +33,7 @@ export function QuestionNavigator({ index, total, onPrev, onNext }: QuestionNavi
           blurAfterPointerActivation(event);
           onPrev();
         }}
-        disabled={index <= 0}
+        disabled={index <= 0 && !pendingRemoval}
       >
         <span className="nav-arrow" aria-hidden="true">
           ←
@@ -52,7 +64,7 @@ export function QuestionNavigator({ index, total, onPrev, onNext }: QuestionNavi
           blurAfterPointerActivation(event);
           onNext();
         }}
-        disabled={index >= total - 1}
+        disabled={index >= total - 1 && !pendingRemoval}
       >
         <span>下一题</span>
         <span className="nav-arrow" aria-hidden="true">

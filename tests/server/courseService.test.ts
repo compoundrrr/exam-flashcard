@@ -113,12 +113,15 @@ describe("CourseService.listCourses", () => {
 });
 
 describe("CourseService.getCourseQuestions", () => {
-  it("按章节顺序聚合所有有效章节的题目", async () => {
+  it("按章节顺序聚合题目，并给每道题附加 chapterId / chapterTitle", async () => {
     const service = new CourseService(
       fakeRepository([
         course("alpha", [
-          chapter("02-later", [singleQuestion("q3")], { order: 2 }),
-          chapter("01-first", [singleQuestion("q1"), singleQuestion("q2")], { order: 1 }),
+          chapter("02-later", [singleQuestion("q3")], { order: 2, title: "第 2 章 进阶" }),
+          chapter("01-first", [singleQuestion("q1"), judgeQuestion("q2")], {
+            order: 1,
+            title: "第 1 章 基础",
+          }),
         ]),
       ]),
     );
@@ -127,6 +130,22 @@ describe("CourseService.getCourseQuestions", () => {
 
     expect(response.course.id).toBe("alpha");
     expect(response.questions.map((question) => question.id)).toEqual(["q1", "q2", "q3"]);
+    expect(
+      response.questions.map(({ chapterId, chapterTitle }) => ({ chapterId, chapterTitle })),
+    ).toEqual([
+      { chapterId: "01-first", chapterTitle: "第 1 章 基础" },
+      { chapterId: "01-first", chapterTitle: "第 1 章 基础" },
+      { chapterId: "02-later", chapterTitle: "第 2 章 进阶" },
+    ]);
+    // 原有 Question 字段完整保留（错题本需要整题内容）。
+    expect(response.questions[0]).toMatchObject({
+      id: "q1",
+      type: "single",
+      answer: ["A"],
+      options: expect.any(Array) as unknown,
+      explanation: expect.any(String) as unknown,
+    });
+    expect(response.questions[1]?.type).toBe("judge");
   });
 
   it("透传 CourseNotFoundError", async () => {
@@ -159,6 +178,11 @@ describe("CourseService.getChapterQuestions", () => {
       questionCount: 2,
     });
     expect(response.questions.map((question) => question.id)).toEqual(["q1", "q2"]);
+    // 单章接口保持 Question[]：不能泄漏聚合接口专用的章节标签。
+    for (const question of response.questions) {
+      expect(question).not.toHaveProperty("chapterId");
+      expect(question).not.toHaveProperty("chapterTitle");
+    }
   });
 
   it("透传 ChapterNotFoundError", async () => {

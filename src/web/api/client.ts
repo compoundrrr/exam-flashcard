@@ -6,6 +6,7 @@
  */
 import type {
   ApiErrorBody,
+  ChapterQuestion,
   ChapterQuestionsResponse,
   ChapterSummary,
   CourseQuestionsResponse,
@@ -77,13 +78,28 @@ function isCoursesResponse(value: unknown): value is CoursesResponse {
   );
 }
 
+function isChapterQuestion(value: unknown): value is ChapterQuestion {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.type === "string" &&
+    typeof value.stem === "string" &&
+    Array.isArray(value.options) &&
+    Array.isArray(value.answer) &&
+    typeof value.explanation === "string" &&
+    typeof value.chapterId === "string" &&
+    typeof value.chapterTitle === "string"
+  );
+}
+
 function isCourseQuestionsResponse(value: unknown): value is CourseQuestionsResponse {
   return (
     isRecord(value) &&
     isRecord(value.course) &&
     typeof value.course.id === "string" &&
     typeof value.course.title === "string" &&
-    Array.isArray(value.questions)
+    Array.isArray(value.questions) &&
+    value.questions.every(isChapterQuestion)
   );
 }
 

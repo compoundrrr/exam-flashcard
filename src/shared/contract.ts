@@ -95,10 +95,20 @@ export interface CoursesResponse {
   warnings: DataWarning[];
 }
 
+/**
+ * A question returned by the all-chapters endpoint, tagged with the chapter it
+ * came from. The tag lets the client identify each question for the mistake
+ * notebook, even when several chapters are flattened into one list.
+ */
+export interface ChapterQuestion extends Question {
+  chapterId: string;
+  chapterTitle: string;
+}
+
 /** All questions of a course across its valid chapters (`chapterId: null` view). */
 export interface CourseQuestionsResponse {
   course: CourseMeta;
-  questions: Question[];
+  questions: ChapterQuestion[];
 }
 
 /** Questions of one chapter. */
